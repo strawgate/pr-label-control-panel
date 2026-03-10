@@ -1,0 +1,43 @@
+{
+  "name": "pr-label-control-panel",
+  "version": "0.0.1",
+  "description": "A GitHub Action that maintains an interactive control panel of toggleable automations in PR comments or body, synced with PR labels",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "ncc build src/index.ts -o dist",
+    "lint": "eslint 'src/**/*.ts'",
+    "format": "prettier --write 'src/**/*.ts'",
+    "test": "jest"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/strawgate/pr-label-control-panel.git"
+  },
+  "keywords": [
+    "github-action",
+    "pull-request",
+    "labels",
+    "control-panel",
+    "automation"
+  ],
+  "author": "strawgate",
+  "license": "MIT",
+  "dependencies": {
+    "@actions/core": "^1.11.1",
+    "@actions/github": "^6.0.1",
+    "js-yaml": "^4.1.1"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^20.10.0",
+    "@typescript-eslint/eslint-plugin": "^6.13.0",
+    "@typescript-eslint/parser": "^6.13.0",
+    "@vercel/ncc": "^0.38.1",
+    "eslint": "^8.54.0",
+    "jest": "^29.7.0",
+    "prettier": "^3.1.0",
+    "ts-jest": "^29.4.0",
+    "typescript": "^5.3.2"
+  }
+}

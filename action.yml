@@ -1,0 +1,50 @@
+name: 'PR Label Control Panel'
+description: 'Maintains an interactive control panel in PR comments or body with toggleable automations synced to PR labels'
+author: 'strawgate'
+branding:
+  icon: 'sliders'
+  color: 'purple'
+
+inputs:
+  github-token:
+    description: 'GitHub token with permissions to read and write PR labels and comments'
+    required: true
+    default: ${{ github.token }}
+  config:
+    description: >
+      Inline YAML configuration for the control panel. Must contain an 'items' list.
+      Each item has: label, title, tooltip, color, description, and optional mode (opt-in or opt-out).
+      Can also include fork-items, advanced-items, and fork-forced-disabled-labels.
+      Either 'config' or 'config-path' must be provided.
+    required: false
+    default: ''
+  config-path:
+    description: >
+      Path to a YAML config file in the repository (fetched from the default branch via API, no checkout needed).
+      Either 'config' or 'config-path' must be provided.
+    required: false
+    default: ''
+  location:
+    description: 'Where to render the control panel: "comment" (default) or "body"'
+    required: false
+    default: 'comment'
+  marker:
+    description: 'HTML comment marker used to identify the control panel section'
+    required: false
+    default: '<!-- pr-control-panel -->'
+  panel-header:
+    description: 'Header text displayed above the control panel'
+    required: false
+    default: '🤖 AI Assistant 🤖'
+
+outputs:
+  comment-id:
+    description: 'ID of the control panel comment (only set when location is "comment")'
+  labels-added:
+    description: 'Comma-separated list of labels that were added'
+  labels-removed:
+    description: 'Comma-separated list of labels that were removed'
+
+runs:
+  using: 'docker'
+  image: 'Dockerfile'

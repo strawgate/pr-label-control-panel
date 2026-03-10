@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse semver
+        id: semver
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          MAJOR="${TAG%%.*}"
+          MINOR="${TAG%.*}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "major=$MAJOR" >> "$GITHUB_OUTPUT"
+          echo "minor=$MINOR" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update floating tags
+        run: |
+          git tag -f "${{ steps.semver.outputs.major }}" "${{ steps.semver.outputs.tag }}"
+          git tag -f "${{ steps.semver.outputs.minor }}" "${{ steps.semver.outputs.tag }}"
+          git push -f origin "${{ steps.semver.outputs.major }}"
+          git push -f origin "${{ steps.semver.outputs.minor }}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.semver.outputs.tag }}" \
+            --generate-notes \
+            --title "${{ steps.semver.outputs.tag }}"
