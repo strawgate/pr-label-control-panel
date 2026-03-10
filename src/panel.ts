@@ -2,6 +2,14 @@ import { ControlPanelItem, ControlPanelState } from "./types";
 
 const KEY_PREFIX = "label";
 
+/**
+ * Derive a closing marker from the opening marker.
+ * e.g. "<!-- pr-control-panel -->" → "<!-- /pr-control-panel -->"
+ */
+export function endMarkerFrom(marker: string): string {
+  return marker.replace("<!-- ", "<!-- /");
+}
+
 function escapeHtml(value: string): string {
   return String(value)
     .replace(/&/g, "&amp;")
@@ -74,7 +82,8 @@ export function buildControlPanelBody(
     "If you toggle an option, related automation may not run until its next normal trigger event.",
     "",
     "- [ ] Re-sync control panel from labels <!-- action:reset -->",
-    "</details>"
+    "</details>",
+    endMarkerFrom(marker)
   );
 
   return lines.join("\n");
@@ -82,21 +91,33 @@ export function buildControlPanelBody(
 
 /**
  * Insert or replace the control panel section in a PR body.
- * If the marker already exists, replaces that section. Otherwise appends.
+ * If the end marker exists, replaces from opening to closing marker.
+ * Falls back to matching the opening marker alone (legacy panels).
+ * Otherwise appends.
  */
 export function spliceControlPanelIntoBody(
   existingBody: string,
   panelContent: string,
   marker: string
 ): string {
-  const markerEscaped = marker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const sectionRegex = new RegExp(
-    `${markerEscaped}[\\s\\S]*?</details>(?:\\s*</details>)?`,
-    "m"
+  const escapeRegex = (s: string) =>
+    s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  const endMarker = endMarkerFrom(marker);
+  const endMarkerRegex = new RegExp(
+    `${escapeRegex(marker)}[\\s\\S]*?${escapeRegex(endMarker)}`
   );
 
-  if (sectionRegex.test(existingBody)) {
-    return existingBody.replace(sectionRegex, panelContent);
+  if (endMarkerRegex.test(existingBody)) {
+    return existingBody.replace(endMarkerRegex, panelContent);
+  }
+
+  // Legacy fallback: match opening marker to first </details>
+  const legacyRegex = new RegExp(
+    `${escapeRegex(marker)}[\\s\\S]*?</details>`
+  );
+  if (legacyRegex.test(existingBody)) {
+    return existingBody.replace(legacyRegex, panelContent);
   }
 
   const separator = existingBody.trim().length > 0 ? "\n\n---\n\n" : "";

@@ -1,4 +1,4 @@
-import { buildControlPanelBody, spliceControlPanelIntoBody } from "./panel";
+import { buildControlPanelBody, spliceControlPanelIntoBody, endMarkerFrom } from "./panel";
 import { ControlPanelItem } from "./types";
 
 const MARKER = "<!-- pr-control-panel -->";
@@ -101,29 +101,138 @@ describe("buildControlPanelBody", () => {
   });
 });
 
+describe("endMarkerFrom", () => {
+  it("derives end marker from opening marker", () => {
+    expect(endMarkerFrom("<!-- pr-control-panel -->")).toBe("<!-- /pr-control-panel -->");
+  });
+
+  it("handles custom markers", () => {
+    expect(endMarkerFrom("<!-- my-panel -->")).toBe("<!-- /my-panel -->");
+  });
+});
+
 describe("spliceControlPanelIntoBody", () => {
+  const END_MARKER = endMarkerFrom(MARKER);
+
   it("appends panel to empty body", () => {
-    const panel = `${MARKER}\nPanel content\n</details>`;
+    const panel = `${MARKER}\nPanel content\n</details>\n${END_MARKER}`;
     const result = spliceControlPanelIntoBody("", panel, MARKER);
     expect(result).toBe(panel);
   });
 
   it("appends panel to non-empty body with separator", () => {
-    const panel = `${MARKER}\nPanel content\n</details>`;
+    const panel = `${MARKER}\nPanel content\n</details>\n${END_MARKER}`;
     const result = spliceControlPanelIntoBody("Existing body text", panel, MARKER);
     expect(result).toContain("Existing body text");
     expect(result).toContain("\n\n---\n\n");
     expect(result).toContain(panel);
   });
 
-  it("replaces existing panel section", () => {
-    const oldPanel = `${MARKER}\nOld content\n</details>`;
-    const newPanel = `${MARKER}\nNew content\n</details>`;
+  it("replaces existing panel section using end marker", () => {
+    const oldPanel = `${MARKER}\nOld content\n</details>\n${END_MARKER}`;
+    const newPanel = `${MARKER}\nNew content\n</details>\n${END_MARKER}`;
     const body = `Before\n\n${oldPanel}\n\nAfter`;
     const result = spliceControlPanelIntoBody(body, newPanel, MARKER);
     expect(result).toContain("Before");
     expect(result).toContain("New content");
     expect(result).not.toContain("Old content");
     expect(result).toContain("After");
+  });
+
+  it("falls back to legacy matching for panels without end marker", () => {
+    const oldPanel = `${MARKER}\nOld content\n</details>`;
+    const newPanel = `${MARKER}\nNew content\n</details>\n${END_MARKER}`;
+    const body = `Before\n\n${oldPanel}\n\nAfter`;
+    const result = spliceControlPanelIntoBody(body, newPanel, MARKER);
+    expect(result).toContain("Before");
+    expect(result).toContain("New content");
+    expect(result).not.toContain("Old content");
+    expect(result).toContain("After");
+  });
+
+  it("preserves user content outside the panel", () => {
+    const oldPanel = `${MARKER}\nOld\n</details>\n<details>\n<summary>Troubleshooting</summary>\n</details>\n${END_MARKER}`;
+    const newPanel = `${MARKER}\nNew\n</details>\n<details>\n<summary>Troubleshooting</summary>\n</details>\n${END_MARKER}`;
+    const body = `# My PR\n\nSome description\n\n${oldPanel}\n\n## Notes\n\nMore stuff`;
+    const result = spliceControlPanelIntoBody(body, newPanel, MARKER);
+    expect(result).toContain("# My PR");
+    expect(result).toContain("Some description");
+    expect(result).toContain("## Notes");
+    expect(result).toContain("More stuff");
+    expect(result).toContain("New");
+    expect(result).not.toContain("Old");
+  });
+});
+
+describe("spliceControlPanelIntoBody with real buildControlPanelBody output", () => {
+  const items: ControlPanelItem[] = [
+    item("no-review", "Code Review"),
+    item("no-lint", "Linter"),
+  ];
+  const advancedItems: ControlPanelItem[] = [item("no-preview", "Preview")];
+
+  function buildPanel(state: Record<string, boolean>, isFork = false): string {
+    return buildControlPanelBody(items, advancedItems, state, MARKER, "Header", isFork);
+  }
+
+  it("generated panel contains both opening and closing markers", () => {
+    const panel = buildPanel({ "no-review": true, "no-lint": true, "no-preview": true });
+    expect(panel).toContain(MARKER);
+    expect(panel).toContain(endMarkerFrom(MARKER));
+  });
+
+  it("appends real panel to existing PR body", () => {
+    const panel = buildPanel({ "no-review": true, "no-lint": true, "no-preview": true });
+    const result = spliceControlPanelIntoBody("My PR description", panel, MARKER);
+    expect(result).toContain("My PR description");
+    expect(result).toContain("---");
+    expect(result).toContain("3 Enabled Automations");
+  });
+
+  it("replaces real panel with updated state", () => {
+    const oldPanel = buildPanel({ "no-review": true, "no-lint": true, "no-preview": true });
+    const newPanel = buildPanel({ "no-review": true, "no-lint": false, "no-preview": true });
+    const body = `Description\n\n${oldPanel}\n\nFooter notes`;
+    const result = spliceControlPanelIntoBody(body, newPanel, MARKER);
+
+    expect(result).toContain("Description");
+    expect(result).toContain("Footer notes");
+    expect(result).toContain("2 Enabled Automations");
+    expect(result).toContain("1 Disabled Automations");
+    expect(result).not.toContain("3 Enabled Automations");
+  });
+
+  it("does not leave orphaned details tags after replacement", () => {
+    const oldPanel = buildPanel({ "no-review": true, "no-lint": true, "no-preview": true });
+    const newPanel = buildPanel({ "no-review": false, "no-lint": false, "no-preview": false });
+    const body = `Intro\n\n${oldPanel}\n\nOutro`;
+    const result = spliceControlPanelIntoBody(body, newPanel, MARKER);
+
+    const openTags = (result.match(/<details>/g) || []).length;
+    const closeTags = (result.match(/<\/details>/g) || []).length;
+    expect(openTags).toBe(closeTags);
+  });
+
+  it("handles multiple updates without accumulating content", () => {
+    let body = "Initial description";
+
+    const panel1 = buildPanel({ "no-review": true, "no-lint": true, "no-preview": true });
+    body = spliceControlPanelIntoBody(body, panel1, MARKER);
+
+    const panel2 = buildPanel({ "no-review": false, "no-lint": true, "no-preview": true });
+    body = spliceControlPanelIntoBody(body, panel2, MARKER);
+
+    const panel3 = buildPanel({ "no-review": false, "no-lint": false, "no-preview": true });
+    body = spliceControlPanelIntoBody(body, panel3, MARKER);
+
+    expect(body).toContain("Initial description");
+    expect(body).toContain("1 Enabled Automations");
+    expect(body).toContain("2 Disabled Automations");
+
+    const markerCount = body.split(MARKER).length - 1;
+    expect(markerCount).toBe(1);
+
+    const endMarkerCount = body.split(endMarkerFrom(MARKER)).length - 1;
+    expect(endMarkerCount).toBe(1);
   });
 });
